@@ -612,7 +612,19 @@ void OpenSessionLog(bool sd_mounted) {
 // RiftWii inicie su propio video (linea ~813). El ultimo marcador visible antes
 // de un cuelgue localiza la llamada que no corre bajo el fw de HAI.
 #include <cstdio>
+#include <fat.h>
+#include "arcune_usb.h"
+#include "arcune_disc.h"
 namespace {
+// HAI: montar usb: temprano (nuestra lib), antes de leer la fuente u otros assets.
+// RiftWii solo monta usb: mas tarde (ensure_usb, al escanear juegos), asi que sin
+// esto la fuente en usb:/apps/riftwii/font.ttf no se encuentra al arrancar.
+void ArcUsbMountEarly() {
+    static bool done = false;
+    if (done) return;
+    done = true;
+    if (arcune_usb_init()) fatMountSimple("usb", &__io_arcune_usb);
+}
 void ArcHaiMark(const char* msg) {
     static void* xfb = nullptr;
     static GXRModeObj* rmode = nullptr;
@@ -665,6 +677,10 @@ int main() {
     riftwii::wii::ChannelTitle();
     bool sd_mounted = MountStartupSd();
     ARC_MARK(sd_mounted ? "MountStartupSd: SD montada" : "MountStartupSd: sin SD");
+#ifdef ARCUNE_USB
+    ArcUsbMountEarly();  // usb: disponible para la fuente y demas assets
+    ARC_MARK("usb: montado temprano (lib ARCUNE)");
+#endif
     AdoptCtgprReturnPath(sd_mounted);
     riftwii::wii::startup::Mark(Step::TestLimits);
     riftwii::wii::mem::TestBallast();  // test builds only
