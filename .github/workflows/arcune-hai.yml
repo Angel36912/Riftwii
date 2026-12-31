@@ -39,5 +39,7 @@ jobs:
           tag_name: riftwii-hai-latest
           name: RiftWii HAI build (latest)
           body: "riftwii.dol para probar en HAI/vWii. Se actualiza en cada push a arcune-usb."
-          files: riftwii.dol
+          files: |
+            riftwii.dol
+            build_wii/riftwii-unpacked.dol
           fail_on_unmatched_files: true
