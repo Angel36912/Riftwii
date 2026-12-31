@@ -30,7 +30,7 @@ jobs:
           git fetch --quiet --no-tags https://github.com/KakarottoCake/Riftwii.git "refs/tags/*:refs/tags/*" || true
       - name: Build riftwii.dol (enlazado bajo 0x80004000 para HAI)
         run: |
-          make -f Makefile.wii -j"$(nproc)" LINK_INIT=0x80004000 MEM1_CHECK_ONFAIL=true
+          make -f Makefile.wii -j"$(nproc)" LINK_INIT=0x80004000 MEM1_CHECK_ONFAIL=true PACK=0
           test -s riftwii.dol
           ls -lh riftwii.dol build_wii/riftwii-unpacked.dol && sha256sum riftwii.dol build_wii/riftwii-unpacked.dol
       - name: Publicar riftwii.dol al Release (riftwii-hai-latest)
