@@ -1,0 +1,42 @@
+name: arcune-hai
+# Build de RiftWii para probar en HAI/vWii con la lib USB de ARCUNE.
+# Etapa 1: confirmar que RiftWii compila tal cual en nuestro pipeline (imagen fijada
+# de devkitPro, igual que su ci.yml). Publica riftwii.dol a un Release de tag fijo.
+on:
+  push:
+    branches: [ arcune-usb ]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: arcune-hai-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: [self-hosted, linux, x64]
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Build riftwii.dol en docker devkitPPC (imagen fijada)
+        run: |
+          docker run --rm -e HOME=/tmp -v "$PWD:/workspace" -w /workspace \
+            devkitpro/devkitppc@sha256:44cb1a920e1ec3ec7c06767493c3b85f8d643d6137cc4661f0201895ac6e4967 \
+            bash -lc '
+              set -e
+              apt-get update -qq && apt-get install -y -qq zstd zlib1g-dev >/dev/null 2>&1 || true
+              git config --global --add safe.directory /workspace
+              # Tags de versionado desde upstream (una rama de fork no los trae). No fatal si falla.
+              git fetch --quiet --no-tags https://github.com/KakarottoCake/Riftwii.git "refs/tags/*:refs/tags/*" || true
+              make -f Makefile.wii -j"$(nproc)"
+              test -s riftwii.dol
+              ls -lh riftwii.dol && sha256sum riftwii.dol'
+      - name: Publicar riftwii.dol al Release (riftwii-hai-latest)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: riftwii-hai-latest
+          name: RiftWii HAI build (latest)
+          body: "riftwii.dol para probar en HAI/vWii. Se actualiza en cada push a arcune-usb."
+          files: riftwii.dol
+          fail_on_unmatched_files: true
