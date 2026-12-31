@@ -332,6 +332,10 @@ STASH_LIMIT	:=	0x81200000
 # tools/size_report.py read the unpacked one, kept as
 # build_wii/riftwii-unpacked.dol. PACK=0 leaves riftwii.dol unpacked.
 PLUGIN_FILES = $(wildcard $(PROJECT_ROOT)/build-plugins/plugins/*.rwp)
+# ARCUNE/HAI: con enlace bajo, check_mem1_line avisa de MEM1 desperdiciada (los
+# buffers siguen anclados arriba). Es solo desperdicio, no un error; para HAI se
+# pasa MEM1_CHECK_ONFAIL=true y el aviso no aborta el build. Por defecto, fatal.
+MEM1_CHECK_ONFAIL ?= false
 PACK		?=	1
 UNPACKED	:=	$(CURDIR)/riftwii-unpacked.dol
 DOLPACK_STUB	:=	$(PROJECT_ROOT)/build-runtime/dolpack.bin
@@ -339,7 +343,7 @@ $(OUTPUT).dol: $(OUTPUT).elf $(STASHFILES) $(LAUNCHBLOBS) $(PROJECT_ROOT)/tools/
 		$(PROJECT_ROOT)/tools/check_mem1_line.py \
 		$(PROJECT_ROOT)/tools/pack_dol.py $(DOLPACK_STUB)
 	@echo output ... $(notdir $@)
-	@$(PYTHON) $(PROJECT_ROOT)/tools/check_mem1_line.py $<
+	@$(PYTHON) $(PROJECT_ROOT)/tools/check_mem1_line.py $< || $(MEM1_CHECK_ONFAIL)
 	@elf2dol $< "$(UNPACKED)"
 	@$(PYTHON) $(PROJECT_ROOT)/tools/dol_stash.py "$(UNPACKED)" --version "$(RIFTWII_VERSION)" --limit $(STASH_LIMIT) \
 		--elf "$<" $(foreach f,$(STASHFILES),$(notdir $(f))=$(f)) $(foreach f,$(LAUNCHBLOBS),$(patsubst riftwii_%,%,$(notdir $(f)))=$(f))
