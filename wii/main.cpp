@@ -607,18 +607,53 @@ void OpenSessionLog(bool sd_mounted) {
 
 }  // namespace
 
+#ifdef ARCUNE_USB
+// Diagnostico HAI: marcador en pantalla en el arranque temprano, antes de que
+// RiftWii inicie su propio video (linea ~813). El ultimo marcador visible antes
+// de un cuelgue localiza la llamada que no corre bajo el fw de HAI.
+#include <cstdio>
+namespace {
+void ArcHaiMark(const char* msg) {
+    static void* xfb = nullptr;
+    static GXRModeObj* rmode = nullptr;
+    if (xfb == nullptr) {
+        VIDEO_Init();
+        rmode = VIDEO_GetPreferredMode(nullptr);
+        xfb = MEM_K0_TO_K1(SYS_AllocateFramebuffer(rmode));
+        console_init(xfb, 20, 20, rmode->fbWidth, rmode->xfbHeight, rmode->fbWidth * VI_DISPLAY_PIX_SZ);
+        VIDEO_Configure(rmode);
+        VIDEO_SetNextFramebuffer(xfb);
+        VIDEO_SetBlack(FALSE);
+        VIDEO_Flush();
+        VIDEO_WaitVSync();
+        if ((rmode->viTVMode & VI_NON_INTERLACE) != 0) VIDEO_WaitVSync();
+        std::printf("\x1b[2J\x1b[1;1H  ARCUNE / HAI boot trace\n  --------------------------\n");
+    }
+    std::printf("  %s\n", msg);
+    for (int i = 0; i < 75; ++i) VIDEO_WaitVSync();  // ~1.2 s por marcador
+}
+}  // namespace
+#define ARC_MARK(s) ArcHaiMark(s)
+#else
+#define ARC_MARK(s) ((void)0)
+#endif
+
 int main() {
     using riftwii::wii::startup::Step;
+    ARC_MARK("main() reached");
     riftwii::wii::startup::Mark(Step::NandRecovery);
     riftwii::wii::RecoverNandPermissions();
+    ARC_MARK("RecoverNandPermissions ok");
     riftwii::wii::startup::Mark(Step::Memory);
     // Keeps the loader out of the memory the game's apploader and IOS
     // reloads overwrite (wii/core/memlimits.hpp).
     riftwii::wii::mem::Init();
+    ARC_MARK("mem::Init ok");
     riftwii::wii::ReloadCheckInit();
     riftwii::wii::InitNandPermissionLock();
     // Before any thread reads the USB drive (the drive scan, the covers).
     riftwii::wii::InitUsbLock();
+    ARC_MARK("locks/reload-check ok");
     riftwii::wii::startup::Mark(Step::Cards);
     riftwii::wii::InitGcRealCards();
     riftwii::wii::startup::Mark(Step::Restart);
@@ -629,6 +664,7 @@ int main() {
     // d2x NAND emulation hides it later (channel.cpp, ChannelTitle).
     riftwii::wii::ChannelTitle();
     bool sd_mounted = MountStartupSd();
+    ARC_MARK(sd_mounted ? "MountStartupSd: SD montada" : "MountStartupSd: sin SD");
     AdoptCtgprReturnPath(sd_mounted);
     riftwii::wii::startup::Mark(Step::TestLimits);
     riftwii::wii::mem::TestBallast();  // test builds only
@@ -710,8 +746,10 @@ int main() {
     if (started_under_game_ios)
         riftwii::wii::logf("Started under IOS%d with no path (CTGP-R's channel button?): reloading the menu's IOS\n",
                            IOS_GetVersion());
+    ARC_MARK("antes de StartMenuIos (recarga IOS)");
     riftwii::wii::StartMenuIos(sd_mounted, restart.kind != riftwii::wii::RestartKind::None || started_under_game_ios,
                                session_slot, session_why);
+    ARC_MARK("despues de StartMenuIos");
     // A restart mounts the card before the fresh IOS above, under whatever
     // the last run left (a tester got "RiftWii needs an SD card" right
     // after a game failed to start, with the card in). The fresh IOS has
