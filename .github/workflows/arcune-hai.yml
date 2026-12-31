@@ -28,18 +28,19 @@ jobs:
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           git fetch --quiet --no-tags https://github.com/KakarottoCake/Riftwii.git "refs/tags/*:refs/tags/*" || true
-      - name: Build riftwii.dol (enlazado bajo 0x80004000 para HAI)
+      - name: Build riftwii.dol como PAYLOAD (enlace nativo alto + sin empaquetar)
         run: |
-          make -f Makefile.wii -j"$(nproc)" LINK_INIT=0x80004000 MEM1_CHECK_ONFAIL=true PACK=0
+          # Payload para el loader de dos etapas: enlace nativo (0x80a00000, layout intacto),
+          # PACK=0 (DOL plano que el loader parsea), con ARCUNE_USB + marcadores de arranque.
+          make -f Makefile.wii -j"$(nproc)" PACK=0 MEM1_CHECK_ONFAIL=true
           test -s riftwii.dol
-          ls -lh riftwii.dol build_wii/riftwii-unpacked.dol && sha256sum riftwii.dol build_wii/riftwii-unpacked.dol
+          ls -lh riftwii.dol && sha256sum riftwii.dol
       - name: Publicar riftwii.dol al Release (riftwii-hai-latest)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: riftwii-hai-latest
           name: RiftWii HAI build (latest)
-          body: "riftwii.dol para probar en HAI/vWii. Se actualiza en cada push a arcune-usb."
+          body: "riftwii.dol = PAYLOAD para el loader de dos etapas (copiar a usb:/arcune/payload.dol). Enlace nativo alto, sin empaquetar, con la lib USB y marcadores de arranque."
           files: |
             riftwii.dol
-            build_wii/riftwii-unpacked.dol
           fail_on_unmatched_files: true
