@@ -29,7 +29,7 @@ WII_DIRS	:=	wii wii/core wii/menu wii/launch wii/hooks wii/controllers wii/stora
 SRC_DIRS	:=	src/fs src/disc src/patching src/net src/art src/data src/ctgpr
 SOURCES		:=	$(WII_DIRS) $(SRC_DIRS) runtime vendor-pugixml/src vendor-zstd \
 				vendor-libgui/source/libwiigui \
-				vendor-libgui/source vendor-wwfc channel/common vendor-usmb2
+				vendor-libgui/source vendor-wwfc channel/common vendor-usmb2 arcuneusb
 # wiidrc.c (FIX94's Wii U GamePad driver) is compiled in: the menus read
 # the GamePad through it, guarded so plain Wii and Dolphin are unaffected.
 EXCLUDES	:=	vendor-libgui/source/demo.cpp vendor-libgui/source/menu.cpp vendor-libgui/source/filebrowser.cpp \
@@ -72,7 +72,7 @@ EXCLUDES	+=	src/data/builtinpads_text.cpp
 # gets the same pixels from the start-up stash, like the 3D box below.
 EXCLUDES	+=	src/art/disccase_data.cpp
 INCLUDES	:=	$(WII_DIRS) vendor-libgui/source include runtime runtime/resident runtime/pad runtime/gc runtime/shot runtime/wiinet runtime/fault runtime/vsd vendor-pugixml/src vendor-bearssl/inc vendor-wwfc vendor-zstd \
-				channel/common build-runtime vendor-usmb2 vendor-unfs4
+				channel/common build-runtime vendor-usmb2 vendor-unfs4 arcuneusb
 DATA		:=	wii/assets wii/lang vendor-gecko vendor-libgui/source/images vendor-libgui/source/fonts vendor-libgui/source/sounds vendor-libgui/source/lang \
 				build-runtime
 
@@ -92,6 +92,8 @@ CXXFLAGS	+=	-DPUGIXML_NO_EXCEPTIONS
 # calls: their std::istream references alone kept libstdc++'s locale code
 # (about 20 KiB of it) in the DOL. The host build keeps them.
 CXXFLAGS	+=	-DPUGIXML_NO_STL
+# ARCUNE: usar la lib USB propia (arcuneusb/) para HAI/vWii, no el usbstorage de libogc.
+CFLAGS += -DARCUNE_USB
 # Linked high so the game's DOL (0x80004000 up) and apploader (0x81200000)
 # can be loaded while this program is still running; see wii/main.cpp.
 LDFLAGS		=	-g $(MACHDEP) -Wl,-Map,$(notdir $@).map -Wl,--section-start,.init=0x80a00000 -Wl,--wrap=_sbrk_r -Wl,--wrap=__CheckARGV -Wl,--wrap=dvmUnmountVolume -Wl,--wrap=wiiuse_init_cmd_queue \
@@ -461,6 +463,9 @@ rtrvz.o: CFLAGS += -O2
 # the vendored ones (pugixml's known warning, libgui, zstd) do not.
 FIRST_PARTY_OBJS := $(patsubst %.cpp,%.o,$(patsubst %.c,%.o,$(notdir $(foreach dir,$(WII_DIRS) $(SRC_DIRS) runtime channel/common,$(wildcard $(PROJECT_ROOT)/$(dir)/*.c $(PROJECT_ROOT)/$(dir)/*.cpp)))))
 $(FIRST_PARTY_OBJS): CFLAGS += -Werror
+# ARCUNE: con -DARCUNE_USB, el camino de scan de libogc en usbcatalog.cpp queda
+# compilado-fuera, dejando sus estaticas (pick_drive, etc.) definidas sin usar.
+usbcatalog.o: CXXFLAGS += -Wno-unused-function -Wno-unused-variable
 
 # These objects compile upstream code, with read-only features and an endian
 # header for newlib. The configurable SMB buffer is recorded in NOTICE.md.

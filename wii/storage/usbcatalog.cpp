@@ -28,6 +28,13 @@
 #include "d2xsd.hpp"
 #include "i18n.hpp"
 #include "gclaunch.hpp"
+
+#ifdef ARCUNE_USB
+// Lib USB de ARCUNE: habla con /dev/usb/msc directamente (fw parcheado), para HAI/vWii
+// donde el driver usbstorage de libogc no funciona. Ver arcuneusb/.
+#include "arcune_usb.h"
+#include "arcune_disc.h"
+#endif
 #include "loadersettings.hpp"
 #include "online.hpp"
 #include "boot.hpp"
@@ -286,6 +293,10 @@ bool picked_shutdown() {
 // that once and is tried again.
 bool usb_read_sectors(sec_t sector, sec_t count, void* out) {
     UsbLocked locked;
+#ifdef ARCUNE_USB
+    // Unico chokepoint de lectura: libfat, el montaje de volumenes y WBFS pasan por aqui.
+    return arcune_usb_read(sector, count, out) != 0;
+#else
     // Reopening can clear g_picked.open. Retry with the reader we started with.
     const bool picked = g_picked.open;
     const auto read = picked ? picked_read_once : __io_usbstorage.readSectors;
@@ -294,6 +305,7 @@ bool usb_read_sectors(sec_t sector, sec_t count, void* out) {
     logf("USB: a read of sector %lu failed; the drive %s\n", static_cast<unsigned long>(sector),
          back ? "was opened again (a USB device change, such as a network adapter starting?)" : "is gone");
     return back && read(sector, count, out);
+#endif
 }
 const DISC_INTERFACE kPickedIo = {DEVICE_TYPE_WII_USB, FEATURE_MEDIUM_CANREAD | FEATURE_MEDIUM_CANWRITE | FEATURE_WII_USB,
                                   picked_yes, picked_yes, usb_read_sectors, picked_write, picked_yes, picked_shutdown};
@@ -691,6 +703,16 @@ bool ensure_usb(std::string& error) {
         return false;
     }
     logf("USB: looking for readable storage; requests and retries share a 10 s limit.\n");
+#ifdef ARCUNE_USB
+    // HAI/vWii: la lib de ARCUNE habla con /dev/usb/msc directamente; se salta todo
+    // el scan de libogc (USB_Initialize/GetDeviceList/pick_drive), que aqui no corre.
+    // Cae al mismo montaje de abajo (g_usb_io + fatMountSimple + catalogo).
+    if (!arcune_usb_init()) {
+        error = "ARCUNE USB init failed (fw sin parchar o sin dispositivo)";
+        return false;
+    }
+    __io_usbstorage_sector_size = 512;
+#else
     if (USB_Initialize() < 0) {
         error = "USB storage did not start";
         return false;
@@ -789,6 +811,7 @@ bool ensure_usb(std::string& error) {
         logf("USB: %s.\n", error.c_str());
         return false;
     }
+#endif // ARCUNE_USB
     // Ready: the rest is ordinary reads with libogc's own per-request limits.
     ready_limit.reset();
     g_usb_read_failure = UsbReadFailure::Unspecified;
@@ -812,7 +835,11 @@ bool ensure_usb(std::string& error) {
     }
     if (!g_libfat_mounted && !wbfs_drive) {
         logf("USB: mounting\n");
+#ifdef ARCUNE_USB
+        g_usb_io = __io_arcune_usb;
+#else
         g_usb_io = g_picked.open ? kPickedIo : __io_usbstorage;
+#endif
         g_usb_io.readSectors = usb_read_sectors;
         g_libfat_mounted = fatMountSimple("usb", &g_usb_io);
         if (!g_libfat_mounted) logf("USB: libfat cannot mount it (not FAT32); reading it raw\n");
