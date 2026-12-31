@@ -266,8 +266,16 @@ bool Load() {
     Lock lock;
     const std::string beside = FullFontPath();
     const std::string standard = "sd:/apps/riftwii/font.ttf";
+#ifdef ARCUNE_USB
+    // HAI/vWii sin SD: la fuente vive en el USB (usb:/apps/riftwii/font.ttf).
+    const std::string arcune_usb = "usb:/apps/riftwii/font.ttf";
+#endif
     std::string why;
-    for (const std::string& path : {beside, standard}) {
+    for (const std::string& path : {
+#ifdef ARCUNE_USB
+             arcune_usb,
+#endif
+             beside, standard}) {
         if (path == standard && beside == standard && !why.empty()) continue;
         std::size_t size = 0;
         u8* data = ReadAt(path, size, why);
