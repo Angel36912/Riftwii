@@ -616,14 +616,23 @@ void OpenSessionLog(bool sd_mounted) {
 #include "arcune_usb.h"
 #include "arcune_disc.h"
 namespace {
+void ArcHaiMark(const char* msg);  // adelante
 // HAI: montar usb: temprano (nuestra lib), antes de leer la fuente u otros assets.
 // RiftWii solo monta usb: mas tarde (ensure_usb, al escanear juegos), asi que sin
 // esto la fuente en usb:/apps/riftwii/font.ttf no se encuentra al arrancar.
+// Reporta en pantalla init/mount/font para diagnosticar.
 void ArcUsbMountEarly() {
     static bool done = false;
     if (done) return;
     done = true;
-    if (arcune_usb_init()) fatMountSimple("usb", &__io_arcune_usb);
+    int ui = arcune_usb_init();
+    int fm = 0, fe = 0;
+    if (ui) fm = fatMountSimple("usb", &__io_arcune_usb) ? 1 : 0;
+    if (fm) { FILE* f = std::fopen("usb:/apps/riftwii/font.ttf", "rb"); if (f) { fe = 1; std::fclose(f); } }
+    char b[96];
+    std::snprintf(b, sizeof b, "usb early: init=%d mount=%d usb:/apps/riftwii/font.ttf=%d", ui, fm, fe);
+    ArcHaiMark(b);
+    if (!fe) { for (int i = 0; i < 300; ++i) VIDEO_WaitVSync(); }  // ~5s extra si falta la fuente
 }
 void ArcHaiMark(const char* msg) {
     static void* xfb = nullptr;
