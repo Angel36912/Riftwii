@@ -96,7 +96,11 @@ CXXFLAGS	+=	-DPUGIXML_NO_STL
 CFLAGS += -DARCUNE_USB
 # Linked high so the game's DOL (0x80004000 up) and apploader (0x81200000)
 # can be loaded while this program is still running; see wii/main.cpp.
-LDFLAGS		=	-g $(MACHDEP) -Wl,-Map,$(notdir $@).map -Wl,--section-start,.init=0x80a00000 -Wl,--wrap=_sbrk_r -Wl,--wrap=__CheckARGV -Wl,--wrap=dvmUnmountVolume -Wl,--wrap=wiiuse_init_cmd_queue \
+# ARCUNE/HAI: direccion de enlace configurable. Alto (0x80a00000) por defecto para
+# coexistir con el juego lanzado; bajo (0x80004000) para HAI, donde la memoria alta
+# la ocupa el loader/splash del carrier y cargar ahi lo pisa (como el probe, que va bajo).
+LINK_INIT	?=	0x80a00000
+LDFLAGS		=	-g $(MACHDEP) -Wl,-Map,$(notdir $@).map -Wl,--section-start,.init=$(LINK_INIT) -Wl,--wrap=_sbrk_r -Wl,--wrap=__CheckARGV -Wl,--wrap=dvmUnmountVolume -Wl,--wrap=wiiuse_init_cmd_queue \
 				-Wl,--wrap=classic_ctrl_handshake,--wrap=parse_event,--wrap=USB_GetDeviceList
 # No .eh_frame_hdr: the sorted index of the unwinding tables the prebuilt
 # libraries still carry. libgcc's unwinder here would find frames through
